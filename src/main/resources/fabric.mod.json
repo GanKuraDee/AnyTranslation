@@ -1,0 +1,30 @@
+{
+	"schemaVersion": 1,
+	"id": "anytranslation",
+	"version": "${version}",
+	"name": "AnyTranslation",
+	"description": "Translate incoming chat messages, outgoing chat, and item tooltips in real time.",
+	"authors": [
+		"AnyTranslation"
+	],
+	"license": "MIT",
+	"icon": "assets/anytranslation/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.anytranslation.AnyTranslationClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "anytranslation.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

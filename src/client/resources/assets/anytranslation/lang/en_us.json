@@ -1,0 +1,31 @@
+{
+  "key.category.anytranslation.general": "AnyTranslation",
+  "key.anytranslation.tooltip_translate": "Translate Tooltip",
+  "key.anytranslation.open_config": "Open AnyTranslation Settings",
+
+  "screen.anytranslation.config.title": "AnyTranslation Settings",
+  "screen.anytranslation.enabled": "Mod Enabled",
+  "screen.anytranslation.provider": "Provider",
+  "screen.anytranslation.source_lang": "Source Lang",
+  "screen.anytranslation.target_lang": "Target Lang",
+  "screen.anytranslation.outgoing_lang": "Outgoing Lang",
+  "screen.anytranslation.chat_enabled": "Chat Button [⇄]",
+  "screen.anytranslation.tooltip_enabled": "Tooltip Key Translate",
+  "screen.anytranslation.tooltip_display": "Display Style",
+  "screen.anytranslation.tooltip_name": "Translate Item Name",
+  "screen.anytranslation.tooltip_hint": "Show Key Hint",
+  "screen.anytranslation.skip_same_lang": "Skip Same Language",
+  "screen.anytranslation.player_only": "Player Chat Only",
+  "screen.anytranslation.deepl_key": "DeepL API Key",
+  "screen.anytranslation.chat_prefix": "Chat Prefix",
+  "screen.anytranslation.clear_cache": "Clear Cache",
+  "screen.anytranslation.cache_cleared": "Translation cache cleared!",
+
+  "tooltip.anytranslation.press_to_translate": "[Press %s to translate]",
+  "tooltip.anytranslation.press_to_restore": "[Press %s to show original]",
+  "tooltip.anytranslation.translating": "[Translating...]",
+  "tooltip.anytranslation.failed": "[Translation failed: %s]",
+  "hover.anytranslation.click_to_translate": "Click to translate this message",
+  "message.anytranslation.message_expired": "That message is no longer cached.",
+  "message.anytranslation.error": "Translation error: %s"
+}
