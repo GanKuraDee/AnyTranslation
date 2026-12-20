@@ -1,258 +1,399 @@
 package com.anytranslation.gui;
 
 import com.anytranslation.config.ModConfig;
-import com.anytranslation.config.TooltipDisplayMode;
+import com.anytranslation.gui.UiWidgets.ButtonVariant;
+import com.anytranslation.gui.UiWidgets.FlatButton;
+import com.anytranslation.gui.UiWidgets.MasterToggleButton;
+import com.anytranslation.gui.UiWidgets.ToggleRowButton;
 import com.anytranslation.handler.KeybindHandler;
 import com.anytranslation.handler.TooltipTranslationHandler;
-import com.anytranslation.translation.TranslationService;
+import com.anytranslation.translation.TargetLanguage;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class ConfigScreen extends Screen {
-    private static final int ROW_H = 22;
-    private static final int BTN_W = 152;
-    private static final int GAP = 8;
+    private static final int PANEL_MAX_W = 360;
+    private static final int PANEL_MIN_W = 220;
+    private static final int HEADER_H = 28;
+    private static final int FOOTER_H = 32;
+    private static final int NATURAL_BODY_H = 186;
+    private static final int NATURAL_PANEL_H = HEADER_H + NATURAL_BODY_H + FOOTER_H;
+    private static final int PAD = 12;
+    private static final int ROW_H = 19;
+    private static final int ROW_GAP = 3;
+
+    private record BodyWidget(AbstractWidget widget, int contentY) {
+    }
 
     private final Screen parent;
-    private final ModConfig draft;
+
+    private final List<AbstractWidget> pinnedWidgets = new ArrayList<>();
+    private final List<BodyWidget> bodyWidgets = new ArrayList<>();
+
+    private int panelX;
+    private int panelY;
+    private int panelW;
+    private int panelH;
+    private int bodyTop;
+    private int bodyBottom;
+    private int scrollOffset = 0;
+    private int maxScroll = 0;
 
     private EditBox sourceLangBox;
-    private EditBox targetLangBox;
-    private EditBox outgoingLangBox;
-    private EditBox apiKeyBox;
-    private EditBox chatPrefixBox;
-
-    private String statusMessage = "";
-    private int statusTicks = 0;
+    private FlatButton targetLangButton;
 
     public ConfigScreen(Screen parent) {
         super(Component.translatable("screen.anytranslation.config.title"));
         this.parent = parent;
-        this.draft = ModConfig.get().copy();
+    }
+
+    private static ModConfig config() {
+        return ModConfig.get();
+    }
+
+    private static void applyImmediateChange(boolean resetTooltips) {
+        if (resetTooltips) {
+            TooltipTranslationHandler.reset();
+        }
+        ModConfig.save();
     }
 
     @Override
     protected void init() {
         clearWidgets();
+        pinnedWidgets.clear();
+        bodyWidgets.clear();
 
-        int centerX = width / 2;
-        int leftX = centerX - BTN_W - GAP / 2;
-        int rightX = centerX + GAP / 2;
-        int y = Math.max(28, (height - 236) / 2);
+        ModConfig cfg = config();
 
-        // Row 1: Global toggle & Provider
-        addRenderableWidget(Button.builder(onOffLabel("screen.anytranslation.enabled", draft.enabled), btn -> {
-            draft.enabled = !draft.enabled;
-            btn.setMessage(onOffLabel("screen.anytranslation.enabled", draft.enabled));
-        }).bounds(leftX, y, BTN_W, 20).build());
+        panelW = Math.min(PANEL_MAX_W, Math.max(PANEL_MIN_W, width - 12));
+        panelH = Math.min(NATURAL_PANEL_H, Math.max(110, height - 8));
+        panelX = (width - panelW) / 2;
+        panelY = (height - panelH) / 2;
 
-        addRenderableWidget(Button.builder(providerLabel(), btn -> {
-            draft.provider = draft.provider.next();
-            btn.setMessage(providerLabel());
-        }).bounds(rightX, y, BTN_W, 20).build());
-        y += ROW_H + 4;
+        bodyTop = panelY + HEADER_H;
+        bodyBottom = panelY + panelH - FOOTER_H;
+        int bodyViewH = Math.max(20, bodyBottom - bodyTop);
+        maxScroll = Math.max(0, NATURAL_BODY_H - bodyViewH);
+        scrollOffset = Mth.clamp(scrollOffset, 0, maxScroll);
 
-        // Row 2: Source / Target / Outgoing Language inputs
-        int fullW = BTN_W * 2 + GAP;
-        int langW = (fullW - GAP * 2) / 3;
-        int l1 = leftX;
-        int l2 = leftX + langW + GAP;
-        int l3 = leftX + (langW + GAP) * 2;
+        int innerX = panelX + PAD;
+        int innerW = panelW - PAD * 2 - (maxScroll > 0 ? 6 : 0);
 
-        y += 10;
-        sourceLangBox = new EditBox(font, l1, y, langW, 18, Component.translatable("screen.anytranslation.source_lang"));
+        // Pinned Header: Master ON/OFF pill on right
+        int masterW = 48;
+        addPinnedWidget(new MasterToggleButton(
+                panelX + panelW - PAD - masterW,
+                panelY + 6,
+                masterW,
+                16,
+                Component.translatable("screen.anytranslation.enabled"),
+                () -> cfg.enabled,
+                () -> {
+                    cfg.enabled = !cfg.enabled;
+                    applyImmediateChange(true);
+                }
+        ));
+
+        // Scrollable Body: Section 1 (Source -> Target language, placed below guide box)
+        int arrowGap = 16;
+        int langColW = (innerW - arrowGap) / 2;
+        int rightLangX = innerX + langColW + arrowGap;
+        int rightLangW = innerW - langColW - arrowGap;
+        int langContentY = 60;
+
+        sourceLangBox = new EditBox(font, innerX, bodyTop + langContentY, langColW, ROW_H,
+                Component.translatable("screen.anytranslation.source_lang"));
         sourceLangBox.setMaxLength(16);
-        sourceLangBox.setValue(draft.sourceLang);
-        sourceLangBox.setResponder(v -> draft.sourceLang = v);
-        addRenderableWidget(sourceLangBox);
-
-        targetLangBox = new EditBox(font, l2, y, langW, 18, Component.translatable("screen.anytranslation.target_lang"));
-        targetLangBox.setMaxLength(16);
-        targetLangBox.setValue(draft.targetLang);
-        targetLangBox.setResponder(v -> draft.targetLang = v);
-        addRenderableWidget(targetLangBox);
-
-        outgoingLangBox = new EditBox(font, l3, y, langW, 18, Component.translatable("screen.anytranslation.outgoing_lang"));
-        outgoingLangBox.setMaxLength(16);
-        outgoingLangBox.setValue(draft.outgoingTargetLang);
-        outgoingLangBox.setResponder(v -> draft.outgoingTargetLang = v);
-        addRenderableWidget(outgoingLangBox);
-        y += 24;
-
-        // Row 3: Chat inline button & Player chat only
-        addRenderableWidget(Button.builder(onOffLabel("screen.anytranslation.chat_enabled", draft.chatEnabled), btn -> {
-            draft.chatEnabled = !draft.chatEnabled;
-            btn.setMessage(onOffLabel("screen.anytranslation.chat_enabled", draft.chatEnabled));
-        }).bounds(leftX, y, BTN_W, 20).build());
-
-        addRenderableWidget(Button.builder(onOffLabel("screen.anytranslation.player_only", draft.chatTranslatePlayerOnly), btn -> {
-            draft.chatTranslatePlayerOnly = !draft.chatTranslatePlayerOnly;
-            btn.setMessage(onOffLabel("screen.anytranslation.player_only", draft.chatTranslatePlayerOnly));
-        }).bounds(rightX, y, BTN_W, 20).build());
-        y += ROW_H;
-
-        // Row 4: Tooltip translation & Tooltip display mode
-        addRenderableWidget(Button.builder(onOffLabel("screen.anytranslation.tooltip_enabled", draft.tooltipEnabled), btn -> {
-            draft.tooltipEnabled = !draft.tooltipEnabled;
-            btn.setMessage(onOffLabel("screen.anytranslation.tooltip_enabled", draft.tooltipEnabled));
-        }).bounds(leftX, y, BTN_W, 20).build());
-
-        addRenderableWidget(Button.builder(tooltipDisplayLabel(), btn -> {
-            draft.tooltipDisplayMode = draft.tooltipDisplayMode.next();
-            btn.setMessage(tooltipDisplayLabel());
-        }).bounds(rightX, y, BTN_W, 20).build());
-        y += ROW_H;
-
-        // Row 5: Translate item name & Show key hint
-        addRenderableWidget(Button.builder(onOffLabel("screen.anytranslation.tooltip_name", draft.tooltipTranslateName), btn -> {
-            draft.tooltipTranslateName = !draft.tooltipTranslateName;
-            btn.setMessage(onOffLabel("screen.anytranslation.tooltip_name", draft.tooltipTranslateName));
-        }).bounds(leftX, y, BTN_W, 20).build());
-
-        addRenderableWidget(Button.builder(onOffLabel("screen.anytranslation.tooltip_hint", draft.tooltipShowHint), btn -> {
-            draft.tooltipShowHint = !draft.tooltipShowHint;
-            btn.setMessage(onOffLabel("screen.anytranslation.tooltip_hint", draft.tooltipShowHint));
-        }).bounds(rightX, y, BTN_W, 20).build());
-        y += ROW_H;
-
-        // Row 6: Smart skip (full width button)
-        addRenderableWidget(Button.builder(onOffLabel("screen.anytranslation.skip_same_lang", draft.skipSameLanguage), btn -> {
-            draft.skipSameLanguage = !draft.skipSameLanguage;
-            btn.setMessage(onOffLabel("screen.anytranslation.skip_same_lang", draft.skipSameLanguage));
-        }).bounds(leftX, y, fullW, 20).build());
-        y += ROW_H + 12;
-
-        // Row 7: DeepL API Key & Chat Prefix
-        apiKeyBox = new EditBox(font, leftX, y, BTN_W, 18, Component.translatable("screen.anytranslation.deepl_key"));
-        apiKeyBox.setMaxLength(128);
-        apiKeyBox.setValue(draft.deeplApiKey);
-        apiKeyBox.setResponder(v -> draft.deeplApiKey = v);
-        addRenderableWidget(apiKeyBox);
-
-        chatPrefixBox = new EditBox(font, rightX, y, BTN_W, 18, Component.translatable("screen.anytranslation.chat_prefix"));
-        chatPrefixBox.setMaxLength(64);
-        chatPrefixBox.setValue(draft.chatPrefix);
-        chatPrefixBox.setResponder(v -> draft.chatPrefix = v);
-        addRenderableWidget(chatPrefixBox);
-        y += 28;
-
-        // Row 8: Clear Cache / Cancel / Done
-        int actionW = (fullW - GAP * 2) / 3;
-        addRenderableWidget(Button.builder(Component.translatable("screen.anytranslation.clear_cache"), btn -> {
-            TranslationService.get().clearCache();
+        sourceLangBox.setValue(cfg.sourceLang);
+        sourceLangBox.setResponder(v -> {
+            cfg.sourceLang = (v == null || v.isBlank()) ? "auto" : v.trim();
             TooltipTranslationHandler.reset();
-            statusMessage = Component.translatable("screen.anytranslation.cache_cleared").getString();
-            statusTicks = 60;
-        }).bounds(leftX, y, actionW, 20).build());
+        });
+        addBodyWidget(sourceLangBox, langContentY);
 
-        addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), btn -> onClose())
-                .bounds(leftX + actionW + GAP, y, actionW, 20).build());
+        targetLangButton = new FlatButton(
+                rightLangX, bodyTop + langContentY, rightLangW, ROW_H,
+                targetLangButtonLabel(cfg.targetLang),
+                ButtonVariant.SELECTOR,
+                () -> {
+                    if (minecraft != null) {
+                        minecraft.gui.setScreen(new TargetLanguageScreen(
+                                this, cfg.targetLang, chosen -> {
+                                    cfg.targetLang = TargetLanguage.normalizeConfigured(chosen);
+                                    applyImmediateChange(true);
+                                }));
+                    }
+                }
+        );
+        addBodyWidget(targetLangButton, langContentY);
 
-        addRenderableWidget(Button.builder(Component.translatable("gui.done"), btn -> saveAndClose())
-                .bounds(leftX + (actionW + GAP) * 2, y, actionW, 20).build());
+        // Scrollable Body: Section 2 (Translation option toggles)
+        int optContentY = 96;
+
+        addBodyWidget(new ToggleRowButton(
+                innerX, bodyTop + optContentY, innerW, ROW_H,
+                Component.translatable("screen.anytranslation.chat_enabled"),
+                () -> cfg.chatEnabled,
+                () -> !cfg.enabled,
+                () -> {
+                    cfg.chatEnabled = !cfg.chatEnabled;
+                    applyImmediateChange(false);
+                }
+        ), optContentY);
+        optContentY += ROW_H + ROW_GAP;
+
+        addBodyWidget(new ToggleRowButton(
+                innerX, bodyTop + optContentY, innerW, ROW_H,
+                Component.translatable("screen.anytranslation.tooltip_enabled"),
+                () -> cfg.tooltipEnabled,
+                () -> !cfg.enabled,
+                () -> {
+                    cfg.tooltipEnabled = !cfg.tooltipEnabled;
+                    applyImmediateChange(true);
+                }
+        ), optContentY);
+        optContentY += ROW_H + ROW_GAP;
+
+        int subGap = 6;
+        int halfW = (innerW - subGap) / 2;
+        int rightHalfW = innerW - halfW - subGap;
+
+        addBodyWidget(new ToggleRowButton(
+                innerX, bodyTop + optContentY, halfW, ROW_H,
+                Component.translatable("screen.anytranslation.tooltip_name"),
+                () -> cfg.tooltipTranslateName,
+                () -> !cfg.enabled || !cfg.tooltipEnabled,
+                () -> {
+                    cfg.tooltipTranslateName = !cfg.tooltipTranslateName;
+                    applyImmediateChange(true);
+                }
+        ), optContentY);
+
+        addBodyWidget(new ToggleRowButton(
+                innerX + halfW + subGap, bodyTop + optContentY, rightHalfW, ROW_H,
+                Component.translatable("screen.anytranslation.tooltip_hint"),
+                () -> cfg.tooltipShowHint,
+                () -> !cfg.enabled || !cfg.tooltipEnabled,
+                () -> {
+                    cfg.tooltipShowHint = !cfg.tooltipShowHint;
+                    applyImmediateChange(false);
+                }
+        ), optContentY);
+        optContentY += ROW_H + ROW_GAP;
+
+        addBodyWidget(new ToggleRowButton(
+                innerX, bodyTop + optContentY, innerW, ROW_H,
+                Component.translatable("screen.anytranslation.skip_same_lang"),
+                () -> cfg.skipSameLanguage,
+                () -> !cfg.enabled,
+                () -> {
+                    cfg.skipSameLanguage = !cfg.skipSameLanguage;
+                    applyImmediateChange(true);
+                }
+        ), optContentY);
+
+        // Pinned Footer: Single centered Done button
+        int footerY = bodyBottom + 6;
+        int doneW = Math.min(140, panelW - PAD * 2);
+
+        addPinnedWidget(new FlatButton(
+                panelX + (panelW - doneW) / 2, footerY, doneW, 20,
+                Component.translatable("gui.done"),
+                ButtonVariant.PRIMARY,
+                this::onClose
+        ));
+
+        syncBodyPositions();
     }
 
-    @Override
-    public void tick() {
-        super.tick();
-        if (statusTicks > 0) {
-            statusTicks--;
-            if (statusTicks == 0) {
-                statusMessage = "";
-            }
+    private <T extends AbstractWidget> T addPinnedWidget(T widget) {
+        pinnedWidgets.add(widget);
+        return addWidget(widget);
+    }
+
+    private <T extends AbstractWidget> T addBodyWidget(T widget, int contentY) {
+        bodyWidgets.add(new BodyWidget(widget, contentY));
+        return addWidget(widget);
+    }
+
+    private void syncBodyPositions() {
+        for (BodyWidget bw : bodyWidgets) {
+            bw.widget().setY(bodyTop + bw.contentY() - scrollOffset);
         }
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractBackground(graphics, mouseX, mouseY, partialTick);
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (maxScroll > 0
+                && mouseX >= panelX && mouseX <= panelX + panelW
+                && mouseY >= bodyTop && mouseY <= bodyBottom) {
+            int next = Mth.clamp(scrollOffset - (int) Math.round(scrollY * 14.0), 0, maxScroll);
+            if (next != scrollOffset) {
+                scrollOffset = next;
+                syncBodyPositions();
+                return true;
+            }
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        // Pinned header/footer widgets always take priority
+        for (AbstractWidget widget : pinnedWidgets) {
+            if (widget.mouseClicked(event, doubleClick)) {
+                setFocused(widget);
+                return true;
+            }
+        }
+        // Ignore clicks on body widgets outside the visible scrollable viewport
+        if (event.y() < bodyTop || event.y() >= bodyBottom) {
+            setFocused(null);
+            return false;
+        }
+        for (BodyWidget bw : bodyWidgets) {
+            if (bw.widget().mouseClicked(event, doubleClick)) {
+                setFocused(bw.widget());
+                return true;
+            }
+        }
+        setFocused(null);
+        return false;
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        ModConfig cfg = config();
+        int accent = cfg.enabled ? UiWidgets.ACCENT : UiWidgets.ACCENT_MUTED;
+        UiWidgets.drawCard(graphics, panelX, panelY, panelW, panelH, accent);
 
-        int centerX = width / 2;
-        int topY = Math.max(28, (height - 236) / 2);
+        int innerX = panelX + PAD;
+        int bodyInnerW = panelW - PAD * 2 - (maxScroll > 0 ? 6 : 0);
 
-        graphics.centeredText(font, title, centerX, Math.max(10, topY - 18), 0xFFFFFFFF);
+        // Header title & live translation route badge
+        int titleY = panelY + 10;
+        graphics.text(font, title, innerX, titleY, UiWidgets.TEXT_PRIMARY, false);
+
+        String srcPreview = (cfg.sourceLang == null || cfg.sourceLang.isBlank()) ? "auto" : cfg.sourceLang.trim();
+        String tgtPreview = TargetLanguage.resolveTargetLang(cfg.targetLang);
+        String routeBadge = srcPreview + " → " + tgtPreview;
+        int badgeX = innerX + font.width(title) + 8;
+        int masterLeft = panelX + panelW - PAD - 48 - 8;
+        int badgeW = font.width(routeBadge) + 8;
+        if (badgeX + badgeW <= masterLeft) {
+            graphics.fill(badgeX, panelY + 7, badgeX + badgeW, panelY + 21, 0xFF1A2538);
+            graphics.outline(badgeX, panelY + 7, badgeW, 14, 0xFF283A56);
+            graphics.text(font, routeBadge, badgeX + 4, titleY, UiWidgets.TEXT_ACCENT, false);
+        }
+
+        // Header & Footer dividers
+        graphics.horizontalLine(panelX + 1, panelX + panelW - 2, bodyTop, UiWidgets.DIVIDER);
+        graphics.horizontalLine(panelX + 1, panelX + panelW - 2, bodyBottom, UiWidgets.DIVIDER);
+
+        // Scrollable middle body (clipped cleanly inside [bodyTop, bodyBottom])
+        graphics.enableScissor(panelX + 1, bodyTop + 1, panelX + panelW - 1, bodyBottom);
+
+        int guideY = bodyTop + 6 - scrollOffset;
+        int guideH = 28;
+        graphics.fill(innerX, guideY, innerX + bodyInnerW, guideY + guideH, 0x99122033);
+        graphics.outline(innerX, guideY, bodyInnerW, guideH, 0xFF233854);
+        graphics.fill(innerX, guideY, innerX + 2, guideY + guideH, accent);
+
+        Component keyChip = Component.literal("[" + KeybindHandler.getTranslateKeyName() + "]")
+                .withStyle(ChatFormatting.AQUA);
+        Component usageLine = Component.translatable("screen.anytranslation.guide.usage", keyChip);
+        int guideTextMaxW = bodyInnerW - 14;
+        if (font.width(usageLine) <= guideTextMaxW) {
+            graphics.text(font, usageLine, innerX + 8, guideY + 4, UiWidgets.TEXT_PRIMARY, false);
+        } else {
+            graphics.text(font, UiWidgets.ellipsize(font, usageLine.getString(), guideTextMaxW),
+                    innerX + 8, guideY + 4, UiWidgets.TEXT_PRIMARY, false);
+        }
+        String rebindLine = UiWidgets.ellipsize(
+                font,
+                Component.translatable("screen.anytranslation.guide.rebind").getString(),
+                guideTextMaxW
+        );
+        graphics.text(font, rebindLine, innerX + 8, guideY + 16, UiWidgets.TEXT_SECONDARY, false);
+
+        // Section 1 header + input labels + center arrow
+        graphics.text(font, Component.translatable("screen.anytranslation.section.language"),
+                innerX, bodyTop + 40 - scrollOffset, UiWidgets.TEXT_ACCENT, false);
 
         if (sourceLangBox != null) {
             graphics.text(font, Component.translatable("screen.anytranslation.source_lang"),
-                    sourceLangBox.getX(), sourceLangBox.getY() - 10, 0xFFBBBBBB, false);
+                    sourceLangBox.getX(), sourceLangBox.getY() - 10, UiWidgets.TEXT_SECONDARY, false);
         }
-        if (targetLangBox != null) {
+        if (targetLangButton != null) {
             graphics.text(font, Component.translatable("screen.anytranslation.target_lang"),
-                    targetLangBox.getX(), targetLangBox.getY() - 10, 0xFFBBBBBB, false);
+                    targetLangButton.getX(), targetLangButton.getY() - 10, UiWidgets.TEXT_SECONDARY, false);
         }
-        if (outgoingLangBox != null) {
-            graphics.text(font, Component.translatable("screen.anytranslation.outgoing_lang"),
-                    outgoingLangBox.getX(), outgoingLangBox.getY() - 10, 0xFFBBBBBB, false);
-        }
-        if (apiKeyBox != null) {
-            graphics.text(font, Component.translatable("screen.anytranslation.deepl_key"),
-                    apiKeyBox.getX(), apiKeyBox.getY() - 10, 0xFFBBBBBB, false);
-        }
-        if (chatPrefixBox != null) {
-            graphics.text(font, Component.translatable("screen.anytranslation.chat_prefix"),
-                    chatPrefixBox.getX(), chatPrefixBox.getY() - 10, 0xFFBBBBBB, false);
+        if (sourceLangBox != null && targetLangButton != null) {
+            int arrowX = (sourceLangBox.getX() + sourceLangBox.getWidth() + targetLangButton.getX()) / 2;
+            int arrowY = sourceLangBox.getY() + (sourceLangBox.getHeight() - font.lineHeight) / 2 + 1;
+            graphics.centeredText(font, "→", arrowX, arrowY, accent);
         }
 
-        if (!statusMessage.isEmpty()) {
-            graphics.centeredText(font, Component.literal(statusMessage), centerX, height - 20, 0xFF55FFAA);
-        } else {
-            String footer = "Key: " + KeybindHandler.getTranslateKeyName()
-                    + "  |  Cache: " + TranslationService.get().cacheSize() + " entries";
-            graphics.centeredText(font, Component.literal(footer), centerX, height - 20, 0xFF888888);
-        }
-    }
+        // Section 2 header
+        graphics.text(font, Component.translatable("screen.anytranslation.section.options"),
+                innerX, bodyTop + 85 - scrollOffset, UiWidgets.TEXT_ACCENT, false);
 
-    private void saveAndClose() {
-        draft.sanitize();
-        ModConfig target = ModConfig.get();
-        target.enabled = draft.enabled;
-        target.provider = draft.provider;
-        target.sourceLang = draft.sourceLang;
-        target.targetLang = draft.targetLang;
-        target.outgoingTargetLang = draft.outgoingTargetLang;
-        target.deeplApiKey = draft.deeplApiKey;
-        target.chatEnabled = draft.chatEnabled;
-        target.chatTranslatePlayerOnly = draft.chatTranslatePlayerOnly;
-        target.chatPrefix = draft.chatPrefix;
-        target.tooltipEnabled = draft.tooltipEnabled;
-        target.tooltipDisplayMode = draft.tooltipDisplayMode;
-        target.tooltipTranslateName = draft.tooltipTranslateName;
-        target.tooltipShowHint = draft.tooltipShowHint;
-        target.skipSameLanguage = draft.skipSameLanguage;
-        TooltipTranslationHandler.reset();
-        ModConfig.save();
-        onClose();
+        // Body widgets (mask hover when pointer is outside scrollable viewport)
+        boolean inBody = mouseY >= bodyTop && mouseY < bodyBottom;
+        int bodyMouseX = inBody ? mouseX : -1;
+        int bodyMouseY = inBody ? mouseY : -1;
+        for (BodyWidget bw : bodyWidgets) {
+            bw.widget().extractRenderState(graphics, bodyMouseX, bodyMouseY, partialTick);
+        }
+
+        // Compact scrollbar when vertical scrolling is active
+        if (maxScroll > 0) {
+            int trackX = panelX + panelW - 7;
+            int trackTop = bodyTop + 4;
+            int trackBottom = bodyBottom - 4;
+            int trackH = Math.max(12, trackBottom - trackTop);
+            graphics.fill(trackX, trackTop, trackX + 3, trackBottom, 0xFF1A2333);
+
+            int viewH = bodyBottom - bodyTop;
+            int thumbH = Math.max(16, (int) ((long) trackH * viewH / NATURAL_BODY_H));
+            int thumbTravel = Math.max(1, trackH - thumbH);
+            int thumbY = trackTop + (int) ((long) scrollOffset * thumbTravel / maxScroll);
+            graphics.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, accent);
+        }
+
+        graphics.disableScissor();
+
+        // Render pinned header/footer widgets cleanly on top
+        for (AbstractWidget widget : pinnedWidgets) {
+            widget.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        }
     }
 
     @Override
     public void onClose() {
+        ModConfig.save();
         if (minecraft != null) {
             minecraft.gui.setScreen(parent);
         }
     }
 
-    private static Component onOffLabel(String key, boolean value) {
-        return Component.translatable(key).append(": ").append(value ? "ON" : "OFF");
-    }
-
-    private Component providerLabel() {
-        return Component.translatable("screen.anytranslation.provider")
-                .append(": ")
-                .append(draft.provider.displayName());
-    }
-
-    private Component tooltipDisplayLabel() {
-        TooltipDisplayMode mode = draft.tooltipDisplayMode;
-        return Component.translatable("screen.anytranslation.tooltip_display")
-                .append(": ")
-                .append(mode.id());
+    private static Component targetLangButtonLabel(String configured) {
+        if (TargetLanguage.isMinecraftDefault(configured)) {
+            String resolved = TargetLanguage.getMinecraftTargetLang();
+            return Component.translatable("screen.anytranslation.target_lang.minecraft",
+                    TargetLanguage.displayNameForCode(resolved));
+        }
+        TargetLanguage.Option opt = TargetLanguage.findOption(configured);
+        return Component.literal(opt != null ? opt.label() : configured);
     }
 }

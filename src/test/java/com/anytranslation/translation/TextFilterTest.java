@@ -35,6 +35,12 @@ class TextFilterTest {
 
         assertTrue(TextFilter.isLikelyTargetLanguage("안녕하세요", "ko"));
         assertTrue(TextFilter.isLikelyTargetLanguage("你好世界", "zh-CN"));
+
+        // Chinese sentences must not be skipped as Japanese, and Japanese sentences must not be skipped as Chinese.
+        assertFalse(TextFilter.isLikelyTargetLanguage("你好世界，请问怎么去地下城？", "ja"));
+        assertFalse(TextFilter.isLikelyTargetLanguage("東京の天気がとても良いです", "zh-CN"));
+        // Mostly-English sentences with katakana decorations must not be skipped as Japanese.
+        assertFalse(TextFilter.isLikelyTargetLanguage("(ツ) (ツ) Selling Hyperion for 1.5b coins", "ja"));
     }
 
     @Test

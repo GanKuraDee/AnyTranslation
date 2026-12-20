@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -35,10 +36,11 @@ public final class TranslationCache {
         });
     }
 
-    public static String makeKey(TranslationProvider provider, String sourceLang, String targetLang, String text) {
-        String src = (sourceLang == null || sourceLang.isBlank()) ? "auto" : sourceLang.trim().toLowerCase();
-        String tgt = (targetLang == null || targetLang.isBlank()) ? "ja" : targetLang.trim().toLowerCase();
-        return provider.id() + "|" + src + "|" + tgt + "|" + text;
+    public static String makeKey(String sourceLang, String targetLang, String text) {
+        String src = (sourceLang == null || sourceLang.isBlank()) ? "auto" : sourceLang.trim().toLowerCase(Locale.ROOT);
+        String tgt = (targetLang == null || targetLang.isBlank()) ? "ja" : targetLang.trim().toLowerCase(Locale.ROOT);
+        // Keep the "google|" prefix so existing cache.json files stay valid.
+        return "google|" + src + "|" + tgt + "|" + text;
     }
 
     public String get(String key) {

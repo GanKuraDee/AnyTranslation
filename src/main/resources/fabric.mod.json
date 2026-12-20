@@ -3,7 +3,7 @@
 	"id": "anytranslation",
 	"version": "${version}",
 	"name": "AnyTranslation",
-	"description": "Translate incoming chat messages, outgoing chat, and item tooltips in real time.",
+	"description": "Translate hovered chat messages and item tooltips on demand with a hotkey.",
 	"authors": [
 		"AnyTranslation"
 	],

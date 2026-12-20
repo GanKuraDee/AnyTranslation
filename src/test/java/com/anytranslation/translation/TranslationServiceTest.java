@@ -2,8 +2,12 @@ package com.anytranslation.translation;
 
 import com.anytranslation.config.ModConfig;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -13,13 +17,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class TranslationServiceTest {
     @Test
     void batchesUncachedLinesIntoSingleRequestAndCachesThem() {
-        ModConfig.get().provider = TranslationProvider.GOOGLE;
-        ModConfig.get().enableDiskCache = false;
 
         AtomicInteger calls = new AtomicInteger(0);
         TranslatorClient fake = new TranslatorClient() {
             @Override
-            public String translate(TranslationProvider provider, String text, String src, String tgt, String key, int timeout) {
+            public String translate(String text, String src, String tgt, int timeout) {
                 calls.incrementAndGet();
                 return text.replace("Line One", "一行目")
                         .replace("Line Two", "二行目")
@@ -45,13 +47,11 @@ class TranslationServiceTest {
 
     @Test
     void splitsLargeBatchesIntoBoundedChunks() {
-        ModConfig.get().provider = TranslationProvider.GOOGLE;
-        ModConfig.get().enableDiskCache = false;
 
         AtomicInteger calls = new AtomicInteger(0);
         TranslatorClient fake = new TranslatorClient() {
             @Override
-            public String translate(TranslationProvider provider, String text, String src, String tgt, String key, int timeout) {
+            public String translate(String text, String src, String tgt, int timeout) {
                 calls.incrementAndGet();
                 String[] parts = text.split("\\n", -1);
                 List<String> out = new ArrayList<>();
@@ -61,17 +61,17 @@ class TranslationServiceTest {
         };
 
         List<String> lines = new ArrayList<>();
-        for (int i = 1; i <= 15; i++) {
+        for (int i = 1; i <= 40; i++) {
             lines.add("Stat Line " + i);
         }
 
         TranslationService service = new TranslationService(fake, new TranslationCache(100));
         try {
             List<String> results = service.translateBatchAsync(lines, "auto", "ja").join();
-            assertEquals(15, results.size());
+            assertEquals(40, results.size());
             assertEquals("tr:Stat Line 1", results.get(0));
-            assertEquals("tr:Stat Line 15", results.get(14));
-            assertEquals(2, calls.get()); // 10 + 5 chunking
+            assertEquals("tr:Stat Line 40", results.get(39));
+            assertEquals(2, calls.get());
         } finally {
             service.shutdown();
         }
@@ -79,13 +79,11 @@ class TranslationServiceTest {
 
     @Test
     void binarySplitsWhenBatchLineCountChanges() {
-        ModConfig.get().provider = TranslationProvider.GOOGLE;
-        ModConfig.get().enableDiskCache = false;
 
         AtomicInteger calls = new AtomicInteger(0);
         TranslatorClient fake = new TranslatorClient() {
             @Override
-            public String translate(TranslationProvider provider, String text, String src, String tgt, String key, int timeout) {
+            public String translate(String text, String src, String tgt, int timeout) {
                 calls.incrementAndGet();
                 if (text.contains("\n")) {
                     return "merged single line";
@@ -98,7 +96,7 @@ class TranslationServiceTest {
         try {
             List<String> results = service.translateBatchAsync(List.of("Alpha", "Beta"), "auto", "ja").join();
             assertEquals(List.of("tr:Alpha", "tr:Beta"), results);
-            assertEquals(3, calls.get()); // 1 batch + 2 split halves
+            assertEquals(3, calls.get());
         } finally {
             service.shutdown();
         }
@@ -106,13 +104,11 @@ class TranslationServiceTest {
 
     @Test
     void abortsRemainingChunksOnRateLimitAndAllowsManualRetry() {
-        ModConfig.get().provider = TranslationProvider.GOOGLE;
-        ModConfig.get().enableDiskCache = false;
 
         AtomicInteger calls = new AtomicInteger(0);
         TranslatorClient fake = new TranslatorClient() {
             @Override
-            public String translate(TranslationProvider provider, String text, String src, String tgt, String key, int timeout)
+            public String translate(String text, String src, String tgt, int timeout)
                     throws IOException {
                 calls.incrementAndGet();
                 throw new IOException("Rate limited (HTTP 429)");
@@ -120,7 +116,7 @@ class TranslationServiceTest {
         };
 
         List<String> lines = new ArrayList<>();
-        for (int i = 1; i <= 15; i++) {
+        for (int i = 1; i <= 40; i++) {
             lines.add("Item " + i);
         }
 
@@ -130,7 +126,7 @@ class TranslationServiceTest {
             assertEquals(1, calls.get(), "Should abort second chunk immediately after HTTP 429");
             assertEquals("Rate limited (HTTP 429)", service.getFailureReason(lines, "auto", "ja"));
             assertTrue(service.isOnCooldown("Item 1", "auto", "ja"));
-            assertTrue(service.isOnCooldown("Item 15", "auto", "ja"));
+            assertTrue(service.isOnCooldown("Item 40", "auto", "ja"));
 
             service.clearCooldownsFor(lines, "auto", "ja");
             assertFalse(service.isOnCooldown("Item 1", "auto", "ja"));
@@ -142,12 +138,10 @@ class TranslationServiceTest {
 
     @Test
     void entersCooldownAfterFailure() {
-        ModConfig.get().provider = TranslationProvider.GOOGLE;
-        ModConfig.get().enableDiskCache = false;
 
         TranslatorClient failing = new TranslatorClient() {
             @Override
-            public String translate(TranslationProvider provider, String text, String src, String tgt, String key, int timeout)
+            public String translate(String text, String src, String tgt, int timeout)
                     throws IOException {
                 throw new IOException("Simulated failure");
             }
@@ -161,5 +155,32 @@ class TranslationServiceTest {
         } finally {
             service.shutdown();
         }
+    }
+
+    @Test
+    void deletesExistingDiskCacheOnInitAndDoesNotPersist(@TempDir Path tempDir) throws IOException {
+        Path cacheFile = tempDir.resolve("cache.json");
+        Files.writeString(cacheFile, "{\"google|auto|ja|Hello\":\"こんにちは\"}", StandardCharsets.UTF_8);
+
+        TranslatorClient fake = new TranslatorClient() {
+            @Override
+            public String translate(String text, String src, String tgt, int timeout) {
+                return "訳:" + text;
+            }
+        };
+
+        TranslationService service = new TranslationService(fake, new TranslationCache(100));
+        try {
+            service.init(tempDir);
+            assertFalse(Files.exists(cacheFile), "Previous cache.json must be deleted on init");
+            assertEquals(0, service.cacheSize());
+            assertNull(service.getCached("Hello", "auto", "ja"));
+
+            assertEquals("訳:World", service.translateAsync("World", "auto", "ja").join());
+            assertEquals("訳:World", service.getCached("World", "auto", "ja"));
+        } finally {
+            service.shutdown();
+        }
+        assertFalse(Files.exists(cacheFile), "cache.json must not be recreated on shutdown");
     }
 }

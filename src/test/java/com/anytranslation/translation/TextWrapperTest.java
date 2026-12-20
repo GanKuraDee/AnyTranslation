@@ -28,4 +28,14 @@ class TextWrapperTest {
             assertTrue(TextWrapper.visualWidth(line) <= 24, "Line exceeded width: " + line);
         }
     }
+
+    @Test
+    void avoidsStartingLinesWithPercentSign() {
+        String text = "ダンジョン内で与えるダメージが50%上昇します。";
+        List<String> lines = TextWrapper.wrap(text, 32);
+        for (String line : lines) {
+            assertFalse(line.startsWith("%"), "Line must not start with %: " + line);
+        }
+        assertEquals(text, String.join("", lines));
+    }
 }

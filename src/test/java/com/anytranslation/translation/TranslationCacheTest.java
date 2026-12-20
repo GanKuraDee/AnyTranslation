@@ -12,7 +12,7 @@ class TranslationCacheTest {
     void persistsAndReloadsCache(@TempDir Path tempDir) {
         Path file = tempDir.resolve("cache.json");
         TranslationCache cache = new TranslationCache(200);
-        String key = TranslationCache.makeKey(TranslationProvider.GOOGLE, "auto", "ja", "Hello");
+        String key = TranslationCache.makeKey("auto", "ja", "Hello");
         cache.put(key, "こんにちは");
         assertTrue(cache.isDirty());
 

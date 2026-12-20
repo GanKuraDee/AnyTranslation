@@ -32,9 +32,8 @@ public class AnyTranslationClient implements ClientModInitializer {
             TranslationService.get().shutdown();
         });
 
-        LOGGER.info("AnyTranslation initialized (provider={}, {} -> {}).",
-                ModConfig.get().provider.displayName(),
+        LOGGER.info("AnyTranslation initialized (Google Translate, {} -> {}).",
                 ModConfig.get().sourceLang,
-                ModConfig.get().targetLang);
+                ModConfig.get().getEffectiveTargetLang());
     }
 }

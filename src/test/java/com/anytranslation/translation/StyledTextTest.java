@@ -84,4 +84,24 @@ class StyledTextTest {
         assertEquals("4", accents.get(1).matchText());
         assertEquals(yellow, accents.get(1).styleId());
     }
+
+    @Test
+    void respectsAsciiWordBoundariesAndCaseInsensitiveFallback() {
+        int gray = 1;
+        int green = 2;
+        List<AccentSpan> accents = List.of(new AccentSpan("HP", green));
+
+        // Must not color "HP" inside "SHP", but should match standalone "hp" or "HP" inside Japanese.
+        List<StyledRun> en = StyledText.applyAccents("SHP bonus grants 50 hp.", gray, accents);
+        assertEquals(3, en.size());
+        assertEquals(new StyledRun("SHP bonus grants 50 ", gray), en.get(0));
+        assertEquals(new StyledRun("hp", green), en.get(1));
+        assertEquals(new StyledRun(".", gray), en.get(2));
+
+        List<StyledRun> ja = StyledText.applyAccents("最大HPが50上昇する。", gray, accents);
+        assertEquals(3, ja.size());
+        assertEquals(new StyledRun("最大", gray), ja.get(0));
+        assertEquals(new StyledRun("HP", green), ja.get(1));
+        assertEquals(new StyledRun("が50上昇する。", gray), ja.get(2));
+    }
 }

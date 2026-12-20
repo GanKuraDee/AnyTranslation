@@ -8,12 +8,14 @@ import java.util.regex.Pattern;
  * from the message body so translators don't garble usernames, ranks, or channel tags.
  */
 public final class ChatTextSplitter {
-    private static final Pattern VANILLA_CHAT = Pattern.compile("^(<[^>]{1,32}>\\s+)(.+)$");
+    private static final Pattern VANILLA_CHAT = Pattern.compile("^(<[^>]{1,32}>\\s+)(.+)$", Pattern.DOTALL);
     private static final Pattern CHANNEL_RANK_CHAT = Pattern.compile(
-            "^((?:Party|Guild|Officer|Co-op|All|Team|Shout|From|To)\\s*>\\s*(?:\\[[^\\]]{1,24}\\]\\s*)*[A-Za-z0-9_]{2,20}:\\s+)(.+)$"
+            "^((?:(?:Party|Guild|Officer|Co-op|All|Team|Shout)\\s*>\\s*|(?:From|To)(?:\\s*>)?\\s+)(?:(?:\\[[^\\]]{1,24}\\]|[^A-Za-z0-9\\s:\\[\\]]{1,4})\\s+)*[A-Za-z0-9_]{2,20}(?:\\s*(?:\\[[^\\]]{1,24}\\]|[^A-Za-z0-9\\s:\\[\\]]{1,4}))*:\\s+)(.+)$",
+            Pattern.DOTALL
     );
     private static final Pattern RANK_CHAT = Pattern.compile(
-            "^((?:\\[[^\\]]{1,24}\\]\\s+)+[A-Za-z0-9_]{2,20}:\\s+)(.+)$"
+            "^((?:\\[[^\\]]{1,24}\\]\\s*(?:[^A-Za-z0-9\\s:\\[\\]]{1,4}\\s+)*)+[A-Za-z0-9_]{2,20}(?:\\s*(?:\\[[^\\]]{1,24}\\]|[^A-Za-z0-9\\s:\\[\\]]{1,4}))*:\\s+)(.+)$",
+            Pattern.DOTALL
     );
 
     private ChatTextSplitter() {

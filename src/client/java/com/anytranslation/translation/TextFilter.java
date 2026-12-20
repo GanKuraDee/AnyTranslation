@@ -54,7 +54,9 @@ public final class TextFilter {
                     latin++;
                 }
             }
-            return kana >= 2 || (kana >= 1 && latin < 4) || (cjk >= 2 && latin < 3);
+            return (kana >= 2 && (kana + cjk) * 2 >= latin)
+                    || (kana >= 1 && latin < 4)
+                    || (kana == 0 && cjk >= 2 && cjk <= 5 && latin < 3);
         }
 
         if (lang.startsWith("ko")) {
@@ -74,17 +76,20 @@ public final class TextFilter {
 
         if (lang.startsWith("zh")) {
             int cjk = 0;
+            int kana = 0;
             int latin = 0;
             for (int i = 0; i < text.length(); i++) {
                 char c = text.charAt(i);
                 Character.UnicodeBlock block = Character.UnicodeBlock.of(c);
-                if (block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS) {
+                if (block == Character.UnicodeBlock.HIRAGANA || block == Character.UnicodeBlock.KATAKANA) {
+                    kana++;
+                } else if (block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS) {
                     cjk++;
                 } else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
                     latin++;
                 }
             }
-            return cjk >= 2 && cjk >= latin / 2;
+            return kana == 0 && cjk >= 2 && cjk >= latin / 2;
         }
 
         if (lang.startsWith("en")) {

@@ -17,30 +17,26 @@ class TranslatorClientTest {
     }
 
     @Test
-    void parsesDeepLResponse() throws IOException {
-        String json = "{\"translations\":[{\"detected_source_language\":\"EN\",\"text\":\"こんにちは\"}]}";
-        assertEquals("こんにちは", TranslatorClient.parseDeepLResponse(json));
-    }
+    void parsesChromeExResponseFormats() throws IOException {
+        String objJson = "{\"sentences\":[{\"trans\":\"こんにちは、\"},{\"trans\":\"世界！\"}],\"src\":\"en\"}";
+        assertEquals("こんにちは、世界！", TranslatorClient.parseChromeExResponse(objJson));
 
-    @Test
-    void parsesMyMemoryResponse() throws IOException {
-        String json = "{\"responseData\":{\"translatedText\":\"おはようございます\"},\"responseStatus\":200}";
-        assertEquals("おはようございます", TranslatorClient.parseMyMemoryResponse(json));
+        String arrJson = "[\"おはようございます\"]";
+        assertEquals("おはようございます", TranslatorClient.parseChromeExResponse(arrJson));
+
+        String nestedArrJson = "[[\"こんばんは\",\"en\"]]";
+        assertEquals("こんばんは", TranslatorClient.parseChromeExResponse(nestedArrJson));
     }
 
     @Test
     void rejectsMalformedResponses() {
         assertThrows(IOException.class, () -> TranslatorClient.parseGoogleResponse("{}"));
-        assertThrows(IOException.class, () -> TranslatorClient.parseDeepLResponse("{\"translations\":[]}"));
-        assertThrows(IOException.class, () -> TranslatorClient.parseMyMemoryResponse("{}"));
-    }
-
-    @Test
-    void normalizesDeepLLanguageCodes() {
-        assertEquals("EN-US", TranslatorClient.toDeepLLang("en", false));
-        assertEquals("EN", TranslatorClient.toDeepLLang("en-US", true));
-        assertEquals("ZH-HANS", TranslatorClient.toDeepLLang("zh-CN", false));
-        assertEquals("ZH-HANT", TranslatorClient.toDeepLLang("zh_TW", false));
-        assertEquals("JA", TranslatorClient.toDeepLLang("ja", false));
+        assertThrows(IOException.class, () -> TranslatorClient.parseGoogleResponse("[]"));
+        assertThrows(IOException.class, () -> TranslatorClient.parseGoogleResponse("[null]"));
+        assertThrows(IOException.class, () -> TranslatorClient.parseGoogleResponse("<html>Blocked</html>"));
+        assertThrows(IOException.class, () -> TranslatorClient.parseChromeExResponse("{\"sentences\":[]}"));
+        assertThrows(IOException.class, () -> TranslatorClient.parseChromeExResponse("{\"sentences\":null}"));
+        assertThrows(IOException.class, () -> TranslatorClient.parseChromeExResponse("[]"));
+        assertThrows(IOException.class, () -> TranslatorClient.parseChromeExResponse("<html>Error</html>"));
     }
 }

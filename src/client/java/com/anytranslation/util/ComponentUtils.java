@@ -174,11 +174,4 @@ public final class ComponentUtils {
         if (style == null) return Style.EMPTY;
         return style.withClickEvent(null).withHoverEvent(null).withInsertion(null);
     }
-
-    public static boolean isChatLineFromPlayer(String plainText) {
-        if (plainText == null || plainText.isBlank()) return false;
-        if (plainText.startsWith("<") && plainText.indexOf('>') > 1) return true;
-        int colonIdx = plainText.indexOf(": ");
-        return colonIdx > 0 && colonIdx <= 48;
-    }
 }

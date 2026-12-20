@@ -1,7 +1,7 @@
 package com.anytranslation.handler;
 
 import com.anytranslation.config.ModConfig;
-import com.anytranslation.config.TooltipDisplayMode;
+import com.anytranslation.translation.LocalizedMessages;
 import com.anytranslation.translation.StyledText;
 import com.anytranslation.translation.StyledText.AccentSpan;
 import com.anytranslation.translation.StyledText.StyledRun;
@@ -14,6 +14,7 @@ import com.anytranslation.util.ComponentUtils;
 import com.anytranslation.util.ComponentUtils.StyledSegment;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 
@@ -76,12 +77,16 @@ public final class TooltipTranslationHandler {
 
     public static void register() {
         ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> {
+            Minecraft client = Minecraft.getInstance();
+            if (client == null || !client.isSameThread() || client.gui == null || client.gui.screen() == null) {
+                return;
+            }
             ModConfig config = ModConfig.get();
             if (!config.enabled || !config.tooltipEnabled || lines.isEmpty()) return;
 
             TranslationService service = TranslationService.get();
             String sourceLang = config.sourceLang;
-            String targetLang = config.targetLang;
+            String targetLang = config.getEffectiveTargetLang();
             int startIdx = config.tooltipTranslateName ? 0 : 1;
 
             List<List<StyledSegment>> segmentsPerLine = new ArrayList<>(lines.size());
@@ -105,8 +110,7 @@ public final class TooltipTranslationHandler {
             List<Paragraph> grouped = TooltipParagraphGrouper.group(rawLines, startIdx, config.tooltipMaxLines);
             List<Paragraph> paragraphs = new ArrayList<>(grouped.size());
             StringBuilder keyBuilder = new StringBuilder();
-            keyBuilder.append(config.provider.id()).append('|')
-                    .append(sourceLang).append('|')
+            keyBuilder.append(sourceLang).append('|')
                     .append(targetLang).append('|');
 
             for (Paragraph p : grouped) {
@@ -144,8 +148,8 @@ public final class TooltipTranslationHandler {
 
             if (!currentKey.equals(activeTooltipKey)) {
                 if (config.tooltipShowHint) {
-                    lines.add(Component.translatable("tooltip.anytranslation.press_to_translate",
-                                    KeybindHandler.getTranslateKeyName())
+                    lines.add(Component.literal(LocalizedMessages.pressToTranslate(
+                                    targetLang, KeybindHandler.getTranslateKeyName()))
                             .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
                 }
                 return;
@@ -181,69 +185,47 @@ public final class TooltipTranslationHandler {
 
             if (!missingTexts.isEmpty() && !activeTriggeredTranslation) {
                 activeTriggeredTranslation = true;
-                if (!service.isBatchInFlight(missingTexts, sourceLang, targetLang)) {
-                    service.translateBatchAsync(missingTexts, sourceLang, targetLang);
-                }
+                service.translateBatchAsync(missingTexts, sourceLang, targetLang);
             }
 
             boolean anyPending = service.isBatchInFlight(neededTexts, sourceLang, targetLang);
             String failureReason = anyPending ? null : service.getFailureReason(neededTexts, sourceLang, targetLang);
 
             Map<Integer, Paragraph> byFirstLine = new HashMap<>(paragraphs.size());
-            Map<Integer, Paragraph> byLastLine = new HashMap<>(paragraphs.size());
             for (Paragraph p : paragraphs) {
                 byFirstLine.put(p.firstLineIndex(), p);
-                byLastLine.put(p.lastLineIndex(), p);
             }
 
             List<Component> updated = new ArrayList<>(lines.size() + paragraphs.size());
-            if (config.tooltipDisplayMode == TooltipDisplayMode.REPLACE) {
-                int i = 0;
-                while (i < lines.size()) {
-                    Paragraph p = byFirstLine.get(i);
-                    if (p != null) {
-                        boolean perSeg = Boolean.TRUE.equals(perSegmentMap.get(p));
-                        List<Component> built = renderTranslatedParagraph(
-                                p, perSeg, segmentsPerLine, service, sourceLang, targetLang, config.skipSameLanguage);
-                        if (!built.isEmpty()) {
-                            updated.addAll(built);
-                            i = p.lastLineIndex() + 1;
-                            continue;
-                        }
-                    }
-                    updated.add(lines.get(i));
-                    i++;
-                }
-            } else {
-                for (int i = 0; i < lines.size(); i++) {
-                    updated.add(lines.get(i));
-                    Paragraph p = byLastLine.get(i);
-                    if (p != null) {
-                        boolean perSeg = Boolean.TRUE.equals(perSegmentMap.get(p));
-                        List<Component> built = renderTranslatedParagraph(
-                                p, perSeg, segmentsPerLine, service, sourceLang, targetLang, config.skipSameLanguage);
-                        for (int w = 0; w < built.size(); w++) {
-                            String prefix = (w == 0) ? "↳ " : "  ";
-                            updated.add(Component.literal(prefix)
-                                    .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC)
-                                    .append(built.get(w)));
-                        }
+            int i = 0;
+            while (i < lines.size()) {
+                Paragraph p = byFirstLine.get(i);
+                if (p != null) {
+                    boolean perSeg = Boolean.TRUE.equals(perSegmentMap.get(p));
+                    List<Component> built = renderTranslatedParagraph(
+                            p, perSeg, segmentsPerLine, service, sourceLang, targetLang, config.skipSameLanguage);
+                    if (!built.isEmpty()) {
+                        updated.addAll(built);
+                        i = p.lastLineIndex() + 1;
+                        continue;
                     }
                 }
+                updated.add(lines.get(i));
+                i++;
             }
 
             lines.clear();
             lines.addAll(updated);
 
             if (anyPending) {
-                lines.add(Component.translatable("tooltip.anytranslation.translating")
+                lines.add(Component.literal(LocalizedMessages.translating(targetLang))
                         .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
             } else if (failureReason != null) {
-                lines.add(Component.translatable("tooltip.anytranslation.failed", failureReason)
+                lines.add(Component.literal(LocalizedMessages.failed(targetLang, failureReason))
                         .withStyle(ChatFormatting.RED, ChatFormatting.ITALIC));
             } else if (config.tooltipShowHint) {
-                lines.add(Component.translatable("tooltip.anytranslation.press_to_restore",
-                                KeybindHandler.getTranslateKeyName())
+                lines.add(Component.literal(LocalizedMessages.pressToRestore(
+                                targetLang, KeybindHandler.getTranslateKeyName()))
                         .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
             }
         });
@@ -260,9 +242,9 @@ public final class TooltipTranslationHandler {
         for (StyledSegment seg : firstLineSegs) {
             if (seg.style().isObfuscated()) return true;
         }
-        // Ability / click headers or stat / label lines with colons
+        // Ability / click headers or stat / label lines with colons (excluding full prose sentences)
         if (CLICK_HEADER.matcher(text).find()) return true;
-        if (text.contains(":")) return true;
+        if (text.contains(":") && !SENTENCE_ENDING.matcher(text).find()) return true;
         // Multi-styled comma lists (e.g. "Fatal Tempo V, Cubism V, Dragon Tracer V")
         if (text.contains(", ") && countDistinctStyles(firstLineSegs) >= 2) return true;
         // Single translatable segment plus decorative prefix/suffix (e.g. "◆ Lavatears Rune III")
@@ -335,10 +317,12 @@ public final class TooltipTranslationHandler {
         for (AccentSpan accent : rawAccents) {
             String token = accent.matchText();
             String translatedToken = service.getCached(token, sourceLang, targetLang);
-            if (translatedToken != null && !translatedToken.isBlank()) {
-                resolvedAccents.add(new AccentSpan(translatedToken.trim(), accent.styleId()));
+            String trimmedToken = translatedToken != null ? translatedToken.trim() : "";
+            if (!trimmedToken.isEmpty() && cached.contains(trimmedToken)) {
+                resolvedAccents.add(new AccentSpan(trimmedToken, accent.styleId()));
+            } else {
+                resolvedAccents.add(accent);
             }
-            resolvedAccents.add(accent);
         }
         // Re-sort longest first so translated phrases win over shorter substrings.
         resolvedAccents.sort((a, b) -> Integer.compare(b.matchText().length(), a.matchText().length()));

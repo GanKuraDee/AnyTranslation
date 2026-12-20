@@ -8,7 +8,7 @@ import java.util.List;
  * stay compact and readable instead of stretching across the entire screen.
  */
 public final class TextWrapper {
-    private static final String NO_LINE_START = "。、，．,.!?！？:;：；」』】）)〉》〕]・ー";
+    private static final String NO_LINE_START = "。、，．,.!?！？:;：；」』】）)〉》〕]・ー%％";
 
     private TextWrapper() {
     }
@@ -66,8 +66,10 @@ public final class TextWrapper {
             // Avoid starting the next line with Japanese/ASCII closing punctuation (kinsoku shori).
             if (NO_LINE_START.indexOf(text.charAt(idx)) >= 0) {
                 int next = idx + 1;
-                if (next < len && NO_LINE_START.indexOf(text.charAt(next)) >= 0) {
+                int extra = 0;
+                while (next < len && extra < 2 && NO_LINE_START.indexOf(text.charAt(next)) >= 0) {
                     next++;
+                    extra++;
                 }
                 idx = next;
             } else if (lastSpace > start && !isCjk(text.charAt(idx)) && !isCjk(text.charAt(idx - 1))) {

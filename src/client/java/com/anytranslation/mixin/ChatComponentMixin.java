@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Mixin(ChatComponent.class)
@@ -49,10 +51,6 @@ public abstract class ChatComponentMixin implements ChatTranslationAccess {
     @Shadow
     private double getScale() {
         throw new AssertionError();
-    }
-
-    @Shadow
-    private void refreshTrimmedMessages() {
     }
 
     @Inject(method = "clearMessages", at = @At("HEAD"))
@@ -111,8 +109,52 @@ public abstract class ChatComponentMixin implements ChatTranslationAccess {
         );
         allMessages.set(idx, replacement);
         ChatTranslationHandler.rebindMessage(target, replacement);
-        refreshTrimmedMessages();
+        ChatTranslationHandler.pruneTracked(allMessages);
+        // Splice only this message's lines instead of calling refreshTrimmedMessages(),
+        // which re-processes the entire chat history (10,000+ lines with chat mods like chatting).
+        replaceTrimmedLines(target, replacement);
         return true;
+    }
+
+    private void replaceTrimmedLines(GuiMessage target, GuiMessage replacement) {
+        int firstIdx = -1;
+        int lastIdx = -1;
+        for (int i = 0; i < trimmedMessages.size(); i++) {
+            if (trimmedMessages.get(i).parent() == target) {
+                if (firstIdx < 0) firstIdx = i;
+                lastIdx = i;
+            } else if (firstIdx >= 0) {
+                break;
+            }
+        }
+        if (firstIdx < 0) return;
+
+        double scale = getScale();
+        int chatWidth = scale > 0.0 ? Mth.floor((double) getWidth() / scale) : getWidth();
+        List<FormattedCharSequence> wrapped = replacement.splitLines(minecraft.font, chatWidth);
+
+        List<GuiMessage.Line> replacementLines = new ArrayList<>(wrapped.size());
+        // trimmedMessages stores lines newest-first (reversed order of splitLines).
+        for (int j = wrapped.size() - 1; j >= 0; j--) {
+            boolean endOfEntry = (j == wrapped.size() - 1);
+            replacementLines.add(new GuiMessage.Line(replacement, wrapped.get(j), endOfEntry));
+        }
+
+        int oldCount = lastIdx - firstIdx + 1;
+        if (oldCount == replacementLines.size()) {
+            for (int k = 0; k < oldCount; k++) {
+                trimmedMessages.set(firstIdx + k, replacementLines.get(k));
+            }
+        } else {
+            int delta = replacementLines.size() - oldCount;
+            trimmedMessages.subList(firstIdx, lastIdx + 1).clear();
+            trimmedMessages.addAll(firstIdx, replacementLines);
+            if (chatScrollbarPos > 0 && firstIdx < chatScrollbarPos) {
+                chatScrollbarPos += delta;
+            }
+            int maxScroll = Math.max(0, trimmedMessages.size() - getLinesPerPage());
+            chatScrollbarPos = Mth.clamp(chatScrollbarPos, 0, maxScroll);
+        }
     }
 
     @Override

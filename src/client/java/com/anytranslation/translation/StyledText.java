@@ -3,6 +3,7 @@ package com.anytranslation.translation;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Pure-Java helper for preserving inline text colors/styles across translations
@@ -28,6 +29,7 @@ public final class StyledText {
 
         int[] weights = new int[maxStyleId + 1];
         for (StyledRun run : runs) {
+            if (run.styleId() < 0) continue;
             int nonWs = 0;
             String text = run.text();
             for (int i = 0; i < text.length(); i++) {
@@ -125,12 +127,23 @@ public final class StyledText {
     }
 
     private static int findUnclaimedMatch(String text, String target, boolean[] claimed) {
+        int exact = findUnclaimedMatch(text, target, claimed, false);
+        if (exact >= 0) return exact;
+        if (containsAsciiLetter(target)) {
+            return findUnclaimedMatch(text, target, claimed, true);
+        }
+        return -1;
+    }
+
+    private static int findUnclaimedMatch(String text, String target, boolean[] claimed, boolean ignoreCase) {
         boolean isShortNumeric = isNumericToken(target);
+        String haystack = ignoreCase ? text.toLowerCase(Locale.ROOT) : text;
+        String needle = ignoreCase ? target.toLowerCase(Locale.ROOT) : target;
         int from = 0;
-        while (from <= text.length() - target.length()) {
-            int idx = text.indexOf(target, from);
+        while (from <= haystack.length() - needle.length()) {
+            int idx = haystack.indexOf(needle, from);
             if (idx < 0) return -1;
-            int end = idx + target.length();
+            int end = idx + needle.length();
 
             boolean overlap = false;
             for (int i = idx; i < end; i++) {
@@ -141,13 +154,36 @@ public final class StyledText {
             }
 
             if (!overlap) {
-                if (!isShortNumeric || hasNumericBoundaries(text, idx, end)) {
+                boolean numericOk = !isShortNumeric || hasNumericBoundaries(text, idx, end);
+                boolean latinOk = hasAsciiWordBoundaries(text, target, idx, end);
+                if (numericOk && latinOk) {
                     return idx;
                 }
             }
             from = idx + 1;
         }
         return -1;
+    }
+
+    private static boolean hasAsciiWordBoundaries(String text, String target, int start, int end) {
+        if (isAsciiLetter(target.charAt(0)) && start > 0 && isAsciiLetter(text.charAt(start - 1))) {
+            return false;
+        }
+        if (isAsciiLetter(target.charAt(target.length() - 1)) && end < text.length() && isAsciiLetter(text.charAt(end))) {
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean containsAsciiLetter(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            if (isAsciiLetter(s.charAt(i))) return true;
+        }
+        return false;
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 
     private static boolean hasNumericBoundaries(String text, int start, int end) {
