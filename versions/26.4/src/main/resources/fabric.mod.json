@@ -1,0 +1,30 @@
+{
+	"schemaVersion": 1,
+	"id": "anytranslation",
+	"version": "${version}",
+	"name": "AnyTranslation",
+	"description": "Translate hovered chat messages and item tooltips on demand with a hotkey.",
+	"authors": [
+		"AnyTranslation"
+	],
+	"license": "MIT",
+	"icon": "assets/anytranslation/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.anytranslation.AnyTranslationClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "anytranslation.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~26.4",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

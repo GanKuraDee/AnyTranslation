@@ -1,0 +1,31 @@
+{
+  "key.category.anytranslation.general": "AnyTranslation",
+  "key.anytranslation.tooltip_translate": "Translate (Chat / Tooltip)",
+  "key.anytranslation.open_config": "Open AnyTranslation Settings",
+
+  "screen.anytranslation.config.title": "AnyTranslation Settings",
+  "screen.anytranslation.section.language": "Language",
+  "screen.anytranslation.section.options": "Translation Options",
+  "screen.anytranslation.enabled": "Mod Enabled",
+  "screen.anytranslation.source_lang": "Source Lang",
+  "screen.anytranslation.target_lang": "Target Lang",
+  "screen.anytranslation.target_lang.title": "Select Target Language",
+  "screen.anytranslation.target_lang.search": "Search language...",
+  "screen.anytranslation.target_lang.minecraft": "Minecraft (%s)",
+  "screen.anytranslation.target_lang.minecraft_option": "Minecraft Language (Auto: %s)",
+  "screen.anytranslation.chat_enabled": "Chat Translation",
+  "screen.anytranslation.tooltip_enabled": "Tooltip Translation",
+  "screen.anytranslation.tooltip_name": "Translate Item Name",
+  "screen.anytranslation.tooltip_hint": "Show Key Hint",
+  "screen.anytranslation.skip_same_lang": "Skip Same Language",
+  "screen.anytranslation.guide.usage": "Hover chat or tooltips and press %s to translate",
+  "screen.anytranslation.guide.rebind": "* Change this key in Options -> Controls -> Key Binds",
+
+  "tooltip.anytranslation.press_to_translate": "[Press %s to translate]",
+  "tooltip.anytranslation.press_to_restore": "[Press %s to show original]",
+  "tooltip.anytranslation.translating": "[Translating...]",
+  "tooltip.anytranslation.failed": "[Translation failed: %s]",
+  "hover.anytranslation.click_to_translate": "Click to translate this message",
+  "message.anytranslation.message_expired": "That message is no longer cached.",
+  "message.anytranslation.error": "Translation error: %s"
+}

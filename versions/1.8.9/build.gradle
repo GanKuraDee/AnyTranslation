@@ -1,0 +1,61 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap'
+    id 'ploceus'
+}
+
+version = "${rootProject.mod_version}+ornithe-${rootProject.mc_1_8_9_version}"
+group = rootProject.maven_group
+
+base {
+    archivesName = rootProject.archives_base_name
+}
+
+ploceus {
+    setIntermediaryGeneration(2)
+}
+
+repositories {
+    maven {
+        name = 'Ornithe'
+        url = 'https://maven.ornithemc.net/releases'
+    }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${rootProject.mc_1_8_9_version}"
+    mappings ploceus.featherMappings(rootProject.feather_1_8_9_build)
+    modImplementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
+
+    implementation project(':core')
+}
+
+processResources {
+    def modVer = project.version
+    inputs.property "version", modVer
+
+    filesMatching("fabric.mod.json") {
+        expand "version": modVer
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = 'UTF-8'
+    it.options.release = 8
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+jar {
+    def projectName = base.archivesName.get()
+    inputs.property "projectName", projectName
+
+    from(project(':core').sourceSets.main.output)
+    from(rootProject.file("LICENSE")) {
+        rename { "${it}_${projectName}" }
+    }
+}

@@ -1,0 +1,59 @@
+plugins {
+    id 'net.fabricmc.fabric-loom'
+}
+
+version = "${rootProject.mod_version}+fabric-${rootProject.mc_26_3_version}"
+group = rootProject.maven_group
+
+base {
+    archivesName = rootProject.archives_base_name
+}
+
+loom {
+    splitEnvironmentSourceSets()
+
+    mods {
+        "anytranslation" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${rootProject.mc_26_3_version}"
+    implementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_api_26_3_version}"
+
+    implementation project(':core')
+}
+
+processResources {
+    def modVer = project.version
+    inputs.property "version", modVer
+
+    filesMatching("fabric.mod.json") {
+        expand "version": modVer
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = 'UTF-8'
+    it.options.release = 25
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+    def projectName = base.archivesName.get()
+    inputs.property "projectName", projectName
+
+    from(project(':core').sourceSets.main.output)
+    from(rootProject.file("LICENSE")) {
+        rename { "${it}_${projectName}" }
+    }
+}

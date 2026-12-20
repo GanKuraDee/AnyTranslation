@@ -1,74 +1,21 @@
 plugins {
-	id 'net.fabricmc.fabric-loom' version "${loom_version}"
-	id 'maven-publish'
+    id 'base'
+    id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
+    id 'net.fabricmc.fabric-loom-remap' version "${loom_version}" apply false
+    id 'ploceus' version "${ploceus_version}" apply false
 }
 
-version = project.mod_version
 group = project.maven_group
+version = project.mod_version
 
-base {
-	archivesName = project.archives_base_name
+tasks.register('collectJars', Copy) {
+    dependsOn ':versions:26.3:build', ':versions:26.4:build', ':versions:1.8.9:build'
+    from(project(':versions:26.3').tasks.named('jar'))
+    from(project(':versions:26.4').tasks.named('jar'))
+    from(project(':versions:1.8.9').tasks.named('remapJar'))
+    into layout.buildDirectory.dir('libs')
 }
 
-repositories {
-}
-
-loom {
-	splitEnvironmentSourceSets()
-
-	mods {
-		"anytranslation" {
-			sourceSet sourceSets.main
-			sourceSet sourceSets.client
-		}
-	}
-}
-
-dependencies {
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-
-	testImplementation "org.junit.jupiter:junit-jupiter:5.12.2"
-	testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.12.2"
-}
-
-sourceSets {
-	test {
-		compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
-		runtimeClasspath += sourceSets.client.output + sourceSets.client.runtimeClasspath
-	}
-}
-
-processResources {
-	def version = project.version
-	inputs.property "version", version
-
-	filesMatching("fabric.mod.json") {
-		expand "version": version
-	}
-}
-
-tasks.withType(JavaCompile).configureEach {
-	it.options.encoding = 'UTF-8'
-	it.options.release = 25
-}
-
-java {
-	withSourcesJar()
-	sourceCompatibility = JavaVersion.VERSION_25
-	targetCompatibility = JavaVersion.VERSION_25
-}
-
-test {
-	useJUnitPlatform()
-}
-
-jar {
-	def projectName = base.archivesName.get()
-	inputs.property "projectName", projectName
-
-	from("LICENSE") {
-		rename { "${it}_${projectName}" }
-	}
+tasks.named('build') {
+    dependsOn ':core:test', 'collectJars'
 }

@@ -1,0 +1,18 @@
+{
+  "required": true,
+  "package": "com.anytranslation.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "client": [
+    "ChatGuiMixin",
+    "ChatMessageMixin",
+    "GameOptionsMixin",
+    "ItemStackMixin",
+    "LocaleMixin",
+    "LocalClientPlayerEntityMixin",
+    "MinecraftMixin",
+    "ScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

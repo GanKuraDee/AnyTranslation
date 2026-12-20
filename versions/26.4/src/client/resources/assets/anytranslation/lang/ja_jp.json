@@ -1,0 +1,31 @@
+{
+  "key.category.anytranslation.general": "AnyTranslation",
+  "key.anytranslation.tooltip_translate": "翻訳（チャット / ツールチップ）",
+  "key.anytranslation.open_config": "AnyTranslation 設定画面を開く",
+
+  "screen.anytranslation.config.title": "AnyTranslation 設定",
+  "screen.anytranslation.section.language": "言語設定",
+  "screen.anytranslation.section.options": "翻訳オプション",
+  "screen.anytranslation.enabled": "Mod 有効",
+  "screen.anytranslation.source_lang": "翻訳元言語",
+  "screen.anytranslation.target_lang": "翻訳先言語",
+  "screen.anytranslation.target_lang.title": "翻訳先言語を選択",
+  "screen.anytranslation.target_lang.search": "言語を検索...",
+  "screen.anytranslation.target_lang.minecraft": "Minecraft言語 (%s)",
+  "screen.anytranslation.target_lang.minecraft_option": "Minecraftの設定言語 (自動: %s)",
+  "screen.anytranslation.chat_enabled": "チャット翻訳",
+  "screen.anytranslation.tooltip_enabled": "ツールチップ翻訳",
+  "screen.anytranslation.tooltip_name": "アイテム名を翻訳",
+  "screen.anytranslation.tooltip_hint": "キー案内を表示",
+  "screen.anytranslation.skip_same_lang": "同一言語をスキップ",
+  "screen.anytranslation.guide.usage": "チャット・ツールチップにホバーして %s で翻訳",
+  "screen.anytranslation.guide.rebind": "※ キーは「設定 → 操作設定 → キー割り当て」から変更できます",
+
+  "tooltip.anytranslation.press_to_translate": "[%s で翻訳]",
+  "tooltip.anytranslation.press_to_restore": "[%s で原文表示]",
+  "tooltip.anytranslation.translating": "[翻訳中...]",
+  "tooltip.anytranslation.failed": "[翻訳失敗: %s]",
+  "hover.anytranslation.click_to_translate": "クリックして翻訳",
+  "message.anytranslation.message_expired": "このメッセージは履歴から消えています",
+  "message.anytranslation.error": "翻訳エラー: %s"
+}
