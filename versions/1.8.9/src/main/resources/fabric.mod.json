@@ -5,8 +5,13 @@
   "name": "AnyTranslation",
   "description": "Translate hovered chat messages and item tooltips on demand with a hotkey.",
   "authors": [
-    "AnyTranslation"
+    "mcbe"
   ],
+  "contact": {
+    "homepage": "https://github.com/GanKuraDee/AnyTranslation",
+    "sources": "https://github.com/GanKuraDee/AnyTranslation",
+    "issues": "https://github.com/GanKuraDee/AnyTranslation/issues"
+  },
   "license": "MIT",
   "icon": "assets/anytranslation/icon.png",
   "environment": "client",
