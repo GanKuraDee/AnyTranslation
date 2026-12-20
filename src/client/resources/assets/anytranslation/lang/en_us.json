@@ -1,6 +1,6 @@
 {
   "key.category.anytranslation.general": "AnyTranslation",
-  "key.anytranslation.tooltip_translate": "Translate Tooltip",
+  "key.anytranslation.tooltip_translate": "Translate (Chat / Tooltip)",
   "key.anytranslation.open_config": "Open AnyTranslation Settings",
 
   "screen.anytranslation.config.title": "AnyTranslation Settings",
@@ -9,7 +9,7 @@
   "screen.anytranslation.source_lang": "Source Lang",
   "screen.anytranslation.target_lang": "Target Lang",
   "screen.anytranslation.outgoing_lang": "Outgoing Lang",
-  "screen.anytranslation.chat_enabled": "Chat Button [⇄]",
+  "screen.anytranslation.chat_enabled": "Chat Key Translate",
   "screen.anytranslation.tooltip_enabled": "Tooltip Key Translate",
   "screen.anytranslation.tooltip_display": "Display Style",
   "screen.anytranslation.tooltip_name": "Translate Item Name",

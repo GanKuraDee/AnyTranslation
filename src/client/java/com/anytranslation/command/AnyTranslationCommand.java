@@ -8,7 +8,6 @@ import com.anytranslation.handler.TooltipTranslationHandler;
 import com.anytranslation.translation.TranslationProvider;
 import com.anytranslation.translation.TranslationService;
 import com.anytranslation.util.ComponentUtils;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -144,13 +143,6 @@ public final class AnyTranslationCommand {
                                     ChatTranslationHandler.translateAndSend(Minecraft.getInstance(), text);
                                     return 1;
                                 })))
-                .then(ClientCommands.literal("click")
-                        .then(ClientCommands.argument("id", IntegerArgumentType.integer(1))
-                                .executes(ctx -> {
-                                    int id = IntegerArgumentType.getInteger(ctx, "id");
-                                    ChatTranslationHandler.translateStoredMessage(Minecraft.getInstance(), id);
-                                    return 1;
-                                })))
                 .then(ClientCommands.literal("cache")
                         .then(ClientCommands.literal("clear")
                                 .executes(ctx -> {
@@ -165,7 +157,7 @@ public final class AnyTranslationCommand {
     private static int setChatEnabled(boolean enabled) {
         ModConfig.get().chatEnabled = enabled;
         ModConfig.save();
-        ComponentUtils.addPrefixedMessage(Minecraft.getInstance(), "Chat translation button: " + (enabled ? "ON" : "OFF"));
+        ComponentUtils.addPrefixedMessage(Minecraft.getInstance(), "Chat translation: " + (enabled ? "ON" : "OFF"));
         return 1;
     }
 
@@ -196,7 +188,7 @@ public final class AnyTranslationCommand {
         String msg = "Enabled: " + (c.enabled ? "ON" : "OFF")
                 + " | Provider: " + c.provider.displayName()
                 + " | Lang: " + c.sourceLang + " -> " + c.targetLang + " (out: " + c.outgoingTargetLang + ")"
-                + " | Chat [⇄]: " + (c.chatEnabled ? "ON" : "OFF")
+                + " | Chat (" + KeybindHandler.getTranslateKeyName() + "): " + (c.chatEnabled ? "ON" : "OFF")
                 + " | Tooltip (" + KeybindHandler.getTranslateKeyName() + "): "
                 + (c.tooltipEnabled ? c.tooltipDisplayMode.id() : "OFF")
                 + " | Cache: " + TranslationService.get().cacheSize();

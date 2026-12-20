@@ -10,13 +10,15 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.resources.Identifier;
 
 public final class KeybindHandler {
     private static final KeyMapping.Category CATEGORY =
             KeyMapping.Category.register(Identifier.fromNamespaceAndPath("anytranslation", "general"));
 
-    private static KeyMapping tooltipTranslateKey;
+    private static KeyMapping translateKey;
     private static KeyMapping openConfigKey;
 
     private static boolean openConfigNextTick = false;
@@ -25,7 +27,7 @@ public final class KeybindHandler {
     }
 
     public static void register() {
-        tooltipTranslateKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+        translateKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.anytranslation.tooltip_translate",
                 InputConstants.Type.KEYBOARD,
                 InputConstants.KEY_LALT,
@@ -41,19 +43,34 @@ public final class KeybindHandler {
 
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             ScreenKeyboardEvents.afterKeyPress(screen).register((s, event) -> {
-                if (tooltipTranslateKey == null || tooltipTranslateKey.isUnbound()) return;
-                if (s.getFocused() instanceof EditBox) return;
+                if (translateKey == null || translateKey.isUnbound()) return;
                 ModConfig config = ModConfig.get();
-                if (!config.enabled || !config.tooltipEnabled) return;
-                if (tooltipTranslateKey.matches(event)) {
-                    TooltipTranslationHandler.requestTrigger();
+                if (!config.enabled || !translateKey.matches(event)) return;
+
+                if (s instanceof ChatScreen) {
+                    if (!config.chatEnabled) return;
+                    // Allow non-typing keys (such as Left Alt) even while the chat input box is focused.
+                    if (s.getFocused() instanceof EditBox box && !box.getValue().isEmpty() && isTypingKey(event)) {
+                        return;
+                    }
+                    ChatTranslationHandler.handleKeyPressAtCursor(client);
+                    return;
                 }
+
+                if (!config.tooltipEnabled) return;
+                if (s.getFocused() instanceof EditBox) return;
+                TooltipTranslationHandler.requestTrigger();
             });
 
             ScreenEvents.remove(screen).register(s -> TooltipTranslationHandler.reset());
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(KeybindHandler::onTick);
+    }
+
+    private static boolean isTypingKey(KeyEvent event) {
+        int key = event.key();
+        return key >= InputConstants.KEY_SPACE && key <= InputConstants.KEY_GRAVE;
     }
 
     private static void onTick(Minecraft client) {
@@ -73,7 +90,7 @@ public final class KeybindHandler {
     }
 
     public static String getTranslateKeyName() {
-        if (tooltipTranslateKey == null) return "Left Alt";
-        return tooltipTranslateKey.getTranslatedKeyMessage().getString();
+        if (translateKey == null) return "Left Alt";
+        return translateKey.getTranslatedKeyMessage().getString();
     }
 }

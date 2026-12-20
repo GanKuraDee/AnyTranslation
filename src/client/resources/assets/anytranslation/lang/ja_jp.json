@@ -1,6 +1,6 @@
 {
   "key.category.anytranslation.general": "AnyTranslation",
-  "key.anytranslation.tooltip_translate": "ツールチップを翻訳",
+  "key.anytranslation.tooltip_translate": "翻訳（チャット / ツールチップ）",
   "key.anytranslation.open_config": "AnyTranslation 設定画面を開く",
 
   "screen.anytranslation.config.title": "AnyTranslation 設定",
@@ -9,7 +9,7 @@
   "screen.anytranslation.source_lang": "翻訳元言語",
   "screen.anytranslation.target_lang": "翻訳先言語",
   "screen.anytranslation.outgoing_lang": "送信翻訳言語",
-  "screen.anytranslation.chat_enabled": "チャット [⇄] ボタン",
+  "screen.anytranslation.chat_enabled": "チャット翻訳（キー押下）",
   "screen.anytranslation.tooltip_enabled": "ツールチップ翻訳",
   "screen.anytranslation.tooltip_display": "表示形式",
   "screen.anytranslation.tooltip_name": "アイテム名を翻訳",

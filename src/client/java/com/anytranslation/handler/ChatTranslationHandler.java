@@ -10,151 +10,181 @@ import com.anytranslation.translation.TextFilter;
 import com.anytranslation.translation.TranslationService;
 import com.anytranslation.util.ComponentUtils;
 import com.anytranslation.util.ComponentUtils.StyledSegment;
-import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public final class ChatTranslationHandler {
-    private static final int MAX_STORED_MESSAGES = 250;
-    private static final AtomicInteger NEXT_ID = new AtomicInteger(1);
-    private static final Map<Integer, StoredMessage> RECENT_MESSAGES = Collections.synchronizedMap(
-            new LinkedHashMap<>(128, 0.75f, false) {
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<Integer, StoredMessage> eldest) {
-                    return size() > MAX_STORED_MESSAGES;
-                }
-            }
-    );
+    private static final Map<GuiMessage, ChatEntry> TRACKED =
+            Collections.synchronizedMap(new IdentityHashMap<>());
 
-    private record StoredMessage(String plain, List<StyledSegment> segments) {
+    private static final class ChatEntry {
+        GuiMessage current;
+        final Component original;
+        Component translated;
+        String cacheKeySignature;
+        boolean showingTranslated;
+        boolean translating;
+
+        ChatEntry(GuiMessage current, Component original) {
+            this.current = current;
+            this.original = original;
+        }
     }
 
     private ChatTranslationHandler() {
     }
 
     public static void register() {
-        ClientReceiveMessageEvents.MODIFY_GAME.register((message, overlay) -> {
-            ModConfig config = ModConfig.get();
-            if (!config.enabled || !config.chatEnabled || overlay) {
-                return message;
-            }
-
-            List<StyledSegment> segments = ComponentUtils.extractSegments(message);
-            String plain = joinSegments(segments).trim();
-            if (!shouldAttachButton(plain, config, false)) {
-                return message;
-            }
-
-            int id = storeMessage(plain, segments);
-            return prependTranslateButton(message, id);
-        });
+        // Chat translation is triggered on demand by hovering a chat message and pressing the translate key.
     }
 
-    /**
-     * Called from {@code ChatComponentMixin} for signed player chat messages so the
-     * clickable button stays inline at the start of the row while preserving signatures.
-     */
-    public static Component attachInlineButtonToPlayerMessage(Component message) {
-        if (message == null) return null;
+    public static void rebindMessage(GuiMessage oldMsg, GuiMessage newMsg) {
+        ChatEntry entry = TRACKED.remove(oldMsg);
+        if (entry != null) {
+            entry.current = newMsg;
+            TRACKED.put(newMsg, entry);
+        }
+    }
+
+    public static void clearTrackedMessages() {
+        TRACKED.clear();
+    }
+
+    public static boolean handleKeyPressAtCursor(Minecraft client) {
+        if (client == null || client.gui == null || client.gui.hud == null) return false;
         ModConfig config = ModConfig.get();
-        if (!config.enabled || !config.chatEnabled) {
-            return message;
-        }
-        List<StyledSegment> segments = ComponentUtils.extractSegments(message);
-        String plain = joinSegments(segments).trim();
-        if (!shouldAttachButton(plain, config, true)) {
-            return message;
-        }
-        int id = storeMessage(plain, segments);
-        return prependTranslateButton(message, id);
-    }
+        if (!config.enabled || !config.chatEnabled) return false;
 
-    private static boolean shouldAttachButton(String plain, ModConfig config, boolean knownPlayerMessage) {
-        if (plain.length() > config.chatMaxLength) return false;
-        if (config.chatTranslatePlayerOnly && !knownPlayerMessage && !ComponentUtils.isChatLineFromPlayer(plain)) {
-            return false;
-        }
-        SplitChat split = ChatTextSplitter.split(plain);
-        return !TextFilter.shouldSkip(split.body(), config.targetLang, config.skipSameLanguage);
-    }
+        ChatComponent chat = client.gui.hud.getChat();
+        if (!(chat instanceof ChatTranslationAccess access)) return false;
 
-    private static int storeMessage(String plain, List<StyledSegment> segments) {
-        int id = NEXT_ID.getAndIncrement();
-        RECENT_MESSAGES.put(id, new StoredMessage(plain, segments));
-        return id;
-    }
+        double mouseX = client.mouseHandler.getScaledXPos(client.getWindow());
+        double mouseY = client.mouseHandler.getScaledYPos(client.getWindow());
+        GuiMessage hovered = access.anytranslation$getMessageAt(mouseX, mouseY);
+        if (hovered == null) return false;
 
-    private static Component prependTranslateButton(Component original, int id) {
-        return Component.empty()
-                .append(createTranslateButton(id))
-                .append(Component.literal(" "))
-                .append(ComponentUtils.deepCopy(original));
-    }
-
-    private static MutableComponent createTranslateButton(int id) {
-        return Component.literal("[")
-                .withStyle(style -> style
-                        .withColor(ChatFormatting.DARK_GRAY)
-                        .withClickEvent(new ClickEvent.RunCommand("/at click " + id))
-                        .withHoverEvent(new HoverEvent.ShowText(
-                                Component.translatable("hover.anytranslation.click_to_translate"))))
-                .append(Component.literal("⇄").withStyle(ChatFormatting.AQUA))
-                .append(Component.literal("]").withStyle(ChatFormatting.DARK_GRAY));
-    }
-
-    public static void translateStoredMessage(Minecraft client, int id) {
-        StoredMessage stored = RECENT_MESSAGES.get(id);
-        if (stored == null) {
-            ComponentUtils.addPrefixedMessage(client,
-                    Component.translatable("message.anytranslation.message_expired").getString());
-            return;
+        ChatEntry entry = TRACKED.get(hovered);
+        if (entry == null) {
+            entry = new ChatEntry(hovered, ComponentUtils.deepCopy(hovered.content()));
+            TRACKED.put(hovered, entry);
         }
 
-        ModConfig config = ModConfig.get();
-        String fullText = joinSegments(stored.segments());
+        if (entry.translating) {
+            return true;
+        }
+
+        // Toggle back to the original message when pressing the key on a translated line.
+        if (entry.showingTranslated) {
+            access.anytranslation$replaceMessage(entry.current, ComponentUtils.deepCopy(entry.original));
+            entry.showingTranslated = false;
+            return true;
+        }
+
+        String signature = config.provider.id() + "|" + config.sourceLang + "|" + config.targetLang;
+        if (entry.translated != null && signature.equals(entry.cacheKeySignature)) {
+            access.anytranslation$replaceMessage(entry.current, ComponentUtils.deepCopy(entry.translated));
+            entry.showingTranslated = true;
+            return true;
+        }
+
+        List<StyledSegment> segments = ComponentUtils.extractSegments(entry.original);
+        String fullText = joinSegments(segments);
         int trimOffset = leadingTrimLength(fullText);
         String trimmedPlain = fullText.trim();
-        SplitChat split = ChatTextSplitter.split(trimmedPlain);
+        if (trimmedPlain.isEmpty()) return false;
 
-        TranslationService.get()
-                .translateAsync(split.body(), config.sourceLang, config.targetLang)
-                .whenComplete((translated, error) -> {
-                    if (error != null) {
+        SplitChat split = ChatTextSplitter.split(trimmedPlain);
+        String body = split.body();
+        if (TextFilter.shouldSkip(body, config.targetLang, config.skipSameLanguage)) {
+            return false;
+        }
+
+        TranslationService service = TranslationService.get();
+        String sourceLang = config.sourceLang;
+        String targetLang = config.targetLang;
+
+        // If already cached, swap immediately with no network request.
+        String cached = service.getCached(body, sourceLang, targetLang);
+        if (cached != null && !cached.isBlank()) {
+            Component translatedComp = buildTranslatedMessage(cached, segments, split, trimOffset, trimmedPlain.length());
+            entry.translated = translatedComp;
+            entry.cacheKeySignature = signature;
+            entry.showingTranslated = true;
+            access.anytranslation$replaceMessage(entry.current, ComponentUtils.deepCopy(translatedComp));
+            return true;
+        }
+
+        // Allow explicit manual retry immediately on keypress.
+        service.clearCooldownsFor(List.of(body), sourceLang, targetLang);
+
+        entry.translating = true;
+        Component loadingComp = ComponentUtils.deepCopy(entry.original)
+                .append(Component.literal(" "))
+                .append(Component.translatable("tooltip.anytranslation.translating")
+                        .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
+        access.anytranslation$replaceMessage(entry.current, loadingComp);
+
+        final ChatEntry targetEntry = entry;
+        final String targetSignature = signature;
+        final int trimmedLength = trimmedPlain.length();
+
+        service.translateAsync(body, sourceLang, targetLang)
+                .whenComplete((translated, error) -> client.execute(() -> {
+                    targetEntry.translating = false;
+                    if (error != null || translated == null || translated.isBlank()) {
+                        access.anytranslation$replaceMessage(
+                                targetEntry.current, ComponentUtils.deepCopy(targetEntry.original));
+                        String reason = error != null ? unwrapErrorMessage(error) : "Empty result";
                         ComponentUtils.addPrefixedMessage(client,
-                                Component.translatable("message.anytranslation.error",
-                                        unwrapErrorMessage(error)).getString());
+                                Component.translatable("message.anytranslation.error", reason).getString());
                         return;
                     }
-                    if (translated == null || translated.isBlank()) return;
 
-                    int prefixLen = split.prefix().length();
-                    List<StyledSegment> prefixSegs = prefixLen > 0
-                            ? ComponentUtils.sliceSegments(stored.segments(), trimOffset, trimOffset + prefixLen)
-                            : List.of();
-                    List<StyledSegment> bodySegs = ComponentUtils.sliceSegments(
-                            stored.segments(), trimOffset + prefixLen, trimOffset + trimmedPlain.length());
+                    Component translatedComp = buildTranslatedMessage(
+                            translated, segments, split, trimOffset, trimmedLength);
+                    targetEntry.translated = translatedComp;
+                    targetEntry.cacheKeySignature = targetSignature;
+                    targetEntry.showingTranslated = true;
+                    access.anytranslation$replaceMessage(
+                            targetEntry.current, ComponentUtils.deepCopy(translatedComp));
+                }));
 
-                    MutableComponent line = Component.empty()
-                            .append(Component.literal(config.chatPrefix));
-                    if (!prefixSegs.isEmpty()) {
-                        line.append(ComponentUtils.buildComponent(prefixSegs));
-                    }
-                    line.append(applyBodyStyles(translated, bodySegs));
-                    ComponentUtils.addLocalMessage(client, line);
-                });
+        return true;
+    }
+
+    private static Component buildTranslatedMessage(
+            String translated,
+            List<StyledSegment> segments,
+            SplitChat split,
+            int trimOffset,
+            int trimmedLen
+    ) {
+        int prefixLen = split.prefix().length();
+        List<StyledSegment> prefixSegs = prefixLen > 0
+                ? ComponentUtils.sliceSegments(segments, trimOffset, trimOffset + prefixLen)
+                : List.of();
+        List<StyledSegment> bodySegs = ComponentUtils.sliceSegments(
+                segments, trimOffset + prefixLen, trimOffset + trimmedLen);
+
+        MutableComponent line = Component.empty();
+        if (!prefixSegs.isEmpty()) {
+            line.append(ComponentUtils.buildComponent(prefixSegs));
+        }
+        line.append(applyBodyStyles(translated, bodySegs));
+        line.append(Component.literal(" ⇄").withStyle(ChatFormatting.DARK_GRAY));
+        return line;
     }
 
     private static MutableComponent applyBodyStyles(String translated, List<StyledSegment> bodySegs) {
